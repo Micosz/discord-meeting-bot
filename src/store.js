@@ -289,9 +289,10 @@ export class Store extends EventEmitter {
     this.save();
   }
 
-  setBoardMessage(id) {
+  setBoardMessage(id, style) {
     if (!this.m) return;
     this.m.board.messageId = id;
+    this.m.board.style = style;
     this.save();
   }
 }

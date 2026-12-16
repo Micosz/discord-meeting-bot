@@ -4,16 +4,14 @@ import path from 'node:path';
 import {
   AttachmentBuilder,
   Client,
-  EmbedBuilder,
   Events,
   GatewayIntentBits,
   MessageFlags,
   SlashCommandBuilder,
 } from 'discord.js';
 import { buildSummary, memberLabel } from './summary.js';
+import { boardCard, endCard, segmentCard, V2 } from './cards.js';
 
-const COLOR = 0x5865f2;
-const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const safeName = (s) => s.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 120);
 
 const commands = [
@@ -45,49 +43,6 @@ const commands = [
   new SlashCommandBuilder().setName('board').setDescription('ดูบอร์ดสรุปตอนนี้ (เห็นคนเดียว)'),
 ];
 
-export function boardEmbed(m) {
-  const cur = m.segments[m.index];
-  const members = Object.values(m.members);
-  const memberText = members.length
-    ? members
-        .map((mem) => {
-          const mid = mem.tasks.filter((t) => t.part === 'mid').map((t) => t.text);
-          const fin = mem.tasks.filter((t) => t.part === 'final').map((t) => t.text);
-          return [
-            `**${memberLabel(mem)}**${mem.verified ? ' ✅' : ''}`,
-            mid.length ? `กลางภาค: ${mid.join(', ')}` : 'กลางภาค: —',
-            fin.length ? `ปลายภาค: ${fin.join(', ')}` : 'ปลายภาค: —',
-          ].join('\n');
-        })
-        .join('\n\n')
-    : '_ยังไม่มี — ใช้ /member และ /task_';
-  const speakers = m.speakers.length
-    ? m.speakers.map((s, i) => `${i + 1}. ${s.name} — ${s.minutes} นาที`).join('\n')
-    : '_ยังไม่มี_';
-  const decisions = m.decisions.length ? m.decisions.map((d) => `• ${d.text}`).join('\n') : '_ยังไม่มี_';
-
-  return new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle(`📋 ${m.title}`)
-    .setDescription(clip(`**ตอนนี้:** ${m.index + 1}/${m.segments.length} ${cur.title}\n\n**👥 งานสมาชิก**\n${memberText}`, 3400)) // embed รวมทั้งหมดต้องไม่เกิน 6000 ตัวอักษร
-    .addFields(
-      { name: '🎤 ลำดับคนพูด', value: clip(speakers, 1024) },
-      { name: '✅ มติ', value: clip(decisions, 1024) },
-    )
-    .setFooter({ text: 'คำสั่ง: /member /task /speaker /note /board' });
-}
-
-export function segmentEmbed(m) {
-  const s = m.segments[m.index];
-  const e = new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle(`▶️ ตอนนี้: ${s.title}`)
-    .setDescription(s.goal || '—')
-    .setFooter({ text: `ช่วงที่ ${m.index + 1}/${m.segments.length}` });
-  if (s.checklist.length) e.addFields({ name: 'ต้องทำในช่วงนี้', value: clip(s.checklist.map((c) => `• ${c.text}`).join('\n'), 1024) });
-  return e;
-}
-
 export function startBot(store, { token, channelId }) {
   const status = { state: 'connecting', detail: '' };
   const client = new Client({
@@ -111,31 +66,36 @@ export function startBot(store, { token, channelId }) {
   async function updateBoard() {
     const m = store.m;
     if (!channel || !m) return;
-    const embeds = [boardEmbed(m)];
+    const card = boardCard(m);
     if (m.board.messageId) {
       try {
         const msg = await channel.messages.fetch(m.board.messageId);
-        await msg.edit({ embeds });
-        return;
+        if (m.board.style === 'v2') {
+          await msg.edit(card);
+          return;
+        }
+        // บอร์ดแบบเก่า (embed) เปลี่ยนเป็นแบบใหม่ไม่ได้ ลบทิ้งแล้วโพสต์ใหม่
+        await msg.delete().catch(() => {});
       } catch {
         /* ข้อความถูกลบ สร้างใหม่ */
       }
     }
-    const msg = await channel.send({ embeds });
-    store.setBoardMessage(msg.id);
+    const msg = await channel.send(card);
+    store.setBoardMessage(msg.id, 'v2');
     await msg.pin().catch(() => report('ปักหมุดไม่ได้ (บอทต้องมีสิทธิ์ Pin Messages / Manage Messages)'));
   }
 
   store.on('change', scheduleBoard);
   store.on('segment', (m) => {
     if (!channel) return;
-    channel.send({ embeds: [segmentEmbed(m)] }).catch((e) => report(`ส่งข้อความไม่ได้: ${e.message}`));
+    channel.send(segmentCard(m)).catch((e) => report(`ส่งข้อความไม่ได้: ${e.message}`));
   });
   store.on('ended', (m) => {
     if (!channel) return;
-    const file = new AttachmentBuilder(Buffer.from(buildSummary(m), 'utf8'), { name: `summary_${m.id}.md` });
+    const name = `summary_${m.id}.md`;
+    const file = new AttachmentBuilder(Buffer.from(buildSummary(m), 'utf8'), { name });
     channel
-      .send({ content: `🏁 **จบประชุม: ${m.title}** — สรุปอยู่ในไฟล์แนบ`, files: [file] })
+      .send({ ...endCard(m, name), files: [file] })
       .catch((e) => report(`ส่งสรุปไม่ได้: ${e.message}`));
   });
 
@@ -172,7 +132,7 @@ export function startBot(store, { token, channelId }) {
           return reply('ส่งโน้ตแล้ว');
         }
         case 'board':
-          return reply(undefined, { embeds: [boardEmbed(store.m)] });
+          return it.reply({ ...boardCard(store.m), flags: V2 | MessageFlags.Ephemeral });
       }
     } catch (e) {
       return reply(`ผิดพลาด: ${e.message}`);
