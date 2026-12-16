@@ -172,6 +172,7 @@ function renderCenter(m) {
     <div class="controls">
       <button onclick="act('prev')" ${m.index === 0 ? 'disabled' : ''}>◀ ก่อนหน้า</button>
       ${m.paused ? `<button onclick="act('resume')">▶ ต่อ</button>` : `<button onclick="act('pause')">⏸ หยุด</button>`}
+      <button onclick="announce()" title="โพสต์การ์ดช่วงนี้ในห้อง Discord (มีแจ้งเตือน)">${s.announcedAt ? `📣 ประกาศแล้ว ${clock(s.announcedAt)} · ประกาศซ้ำ` : '📣 ประกาศใน Discord'}</button>
       ${m.index < m.segments.length - 1 ? `<button class="primary" onclick="act('next')">ถัดไป ▶</button>` : ''}
       <span class="grow"></span>
       <button onclick="saveSummary()">💾 บันทึกสรุปตอนนี้</button>
@@ -349,6 +350,12 @@ async function startMeeting() {
   act('start');
 }
 window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+
+async function announce() {
+  const s = S.meeting.segments[S.meeting.index];
+  if (s.announcedAt && !confirm('ช่วงนี้ประกาศไปแล้ว จะประกาศซ้ำไหม?')) return;
+  await act('announce');
+}
 
 async function saveSummary() { const r = await act('saveSummary'); if (r) toast('บันทึกแล้ว: ' + r.summary); }
 async function endMeeting() {

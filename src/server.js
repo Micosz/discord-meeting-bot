@@ -57,6 +57,7 @@ export function startServer(store, { root, port, botStatus }) {
     next: () => store.goTo(store.m.index + 1),
     prev: () => store.goTo(store.m.index - 1),
     pause: () => store.pause(),
+    announce: () => store.announce(),
     resume: () => store.resume(),
     end: () => {
       const m = store.m;

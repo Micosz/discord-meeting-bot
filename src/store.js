@@ -123,6 +123,13 @@ export class Store extends EventEmitter {
     this.emit('segment', m);
   }
 
+  announce() {
+    const m = this.#require();
+    m.segments[m.index].announcedAt = Date.now();
+    this.save();
+    this.emit('announce', m);
+  }
+
   pause() {
     const m = this.#require();
     if (m.paused) return;

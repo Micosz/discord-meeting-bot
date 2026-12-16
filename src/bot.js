@@ -86,7 +86,8 @@ export function startBot(store, { token, channelId }) {
   }
 
   store.on('change', scheduleBoard);
-  store.on('segment', (m) => {
+  // ประกาศช่วงเฉพาะตอนที่ประธานกดปุ่มในแผง (เปลี่ยนช่วงเฉยๆ จะแค่แก้บอร์ด ไม่มีแจ้งเตือน)
+  store.on('announce', (m) => {
     if (!channel) return;
     channel.send(segmentCard(m)).catch((e) => report(`ส่งข้อความไม่ได้: ${e.message}`));
   });
