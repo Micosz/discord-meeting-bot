@@ -71,7 +71,7 @@ export function startBot(store, { token, channelId }) {
       try {
         const msg = await channel.messages.fetch(m.board.messageId);
         if (m.board.style === 'v2') {
-          await msg.edit(card);
+          await msg.edit({ ...card, attachments: [] }); // แทนรูปเดิม ไม่ให้รูปซ้อนกัน
           return;
         }
         // บอร์ดแบบเก่า (embed) เปลี่ยนเป็นแบบใหม่ไม่ได้ ลบทิ้งแล้วโพสต์ใหม่
@@ -94,8 +94,9 @@ export function startBot(store, { token, channelId }) {
     if (!channel) return;
     const name = `summary_${m.id}.md`;
     const file = new AttachmentBuilder(Buffer.from(buildSummary(m), 'utf8'), { name });
+    const card = endCard(m, name);
     channel
-      .send({ ...endCard(m, name), files: [file] })
+      .send({ ...card, files: [...card.files, file] })
       .catch((e) => report(`ส่งสรุปไม่ได้: ${e.message}`));
   });
 

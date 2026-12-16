@@ -1,5 +1,17 @@
 // หน้าตาข้อความของบอท ใช้ Discord Components V2 (container + text + separator)
-import { ContainerBuilder, FileBuilder, MessageFlags, SeparatorSpacingSize, TextDisplayBuilder } from 'discord.js';
+import {
+  AttachmentBuilder,
+  ContainerBuilder,
+  FileBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
+  MessageFlags,
+  SectionBuilder,
+  SeparatorSpacingSize,
+  TextDisplayBuilder,
+  ThumbnailBuilder,
+} from 'discord.js';
+import { bannerGif, idleGif, partyGif } from './pet.js';
 
 export const BRAND = '縁 En';
 export const V2 = MessageFlags.IsComponentsV2;
@@ -32,11 +44,18 @@ const line = (c, big = false) =>
   c.addSeparatorComponents((sep) => sep.setDivider(true).setSpacing(big ? SeparatorSpacingSize.Large : SeparatorSpacingSize.Small));
 const gap = (c) => c.addSeparatorComponents((sep) => sep.setDivider(false).setSpacing(SeparatorSpacingSize.Small));
 
+// รูปน้องชิบะ: แนบเป็นไฟล์ แล้วอ้างถึงด้วย attachment://ชื่อไฟล์
+const gifFile = (buf, name) => new AttachmentBuilder(buf, { name });
+const banner = (c, name) =>
+  c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`)));
+
 // ---------- ประกาศช่วงใหม่ ----------
 export function segmentCard(m) {
   const s = m.segments[m.index];
   const next = m.segments[m.index + 1];
-  const c = new ContainerBuilder().setAccentColor(colorOf(m.index));
+  const color = colorOf(m.index);
+  const c = new ContainerBuilder().setAccentColor(color);
+  banner(c, 'shiba.gif');
   text(c, `-# ${BRAND}  ·  ช่วงที่ ${m.index + 1} จาก ${m.segments.length}\n## ▶  ${s.title}`);
   if (s.goal) text(c, `> ${s.goal.replace(/\n/g, '\n> ')}`);
   if (s.checklist.length) {
@@ -45,15 +64,22 @@ export function segmentCard(m) {
   }
   line(c);
   text(c, `\`${progress(m)}\`\n${next ? `-# ถัดไป → ${next.title}` : '-# ช่วงสุดท้ายแล้ว 🎉'}`);
-  return { components: [c], flags: V2 };
+  return { components: [c], flags: V2, files: [gifFile(bannerGif(color), 'shiba.gif')] };
 }
 
 // ---------- บอร์ดปักหมุด ----------
 export function boardCard(m) {
-  const c = new ContainerBuilder().setAccentColor(colorOf(m.index));
+  const color = colorOf(m.index);
+  const c = new ContainerBuilder().setAccentColor(color);
   const cur = m.segments[m.index];
-  text(c, `-# ${BRAND}  ·  บอร์ดประชุม  ·  📌\n# ${m.title}`);
-  text(c, `**ตอนนี้**  ▸  ${cur.title}   \`${m.index + 1}/${m.segments.length}\`\n\`${progress(m)}\``);
+  c.addSectionComponents(
+    new SectionBuilder()
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(`-# ${BRAND}  ·  บอร์ดประชุม  ·  📌\n## ${m.title}`),
+        new TextDisplayBuilder().setContent(`**ตอนนี้**  ▸  ${cur.title}   \`${m.index + 1}/${m.segments.length}\`\n\`${progress(m)}\``),
+      )
+      .setThumbnailAccessory(new ThumbnailBuilder().setURL('attachment://shiba-idle.gif')),
+  );
 
   line(c, true);
   const members = Object.values(m.members);
@@ -87,12 +113,13 @@ export function boardCard(m) {
 
   gap(c);
   text(c, `-# /member  ·  /task  ·  /speaker  ·  /note  ·  /board   —   อัปเดต ${hhmm(Date.now())}`);
-  return { components: [c], flags: V2 };
+  return { components: [c], flags: V2, files: [gifFile(idleGif(color), 'shiba-idle.gif')] };
 }
 
 // ---------- จบประชุม ----------
 export function endCard(m, fileName) {
   const c = new ContainerBuilder().setAccentColor(GOLD);
+  banner(c, 'shiba-party.gif');
   const members = Object.values(m.members);
   const tasks = members.reduce((a, x) => a + x.tasks.length, 0);
   const mins = Math.round(((m.endedAt || Date.now()) - m.startedAt) / 60000);
@@ -125,5 +152,5 @@ export function endCard(m, fileName) {
   line(c);
   text(c, '-# สรุปฉบับเต็มอยู่ในไฟล์ด้านล่าง');
   c.addFileComponents(new FileBuilder().setURL(`attachment://${fileName}`));
-  return { components: [c], flags: V2 };
+  return { components: [c], flags: V2, files: [gifFile(partyGif(GOLD), 'shiba-party.gif')] };
 }
