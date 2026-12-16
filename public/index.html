@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>แผงควบคุมประชุม</title>
+<style>
+  :root {
+    --bg: #15171c; --panel: #1e2128; --line: #2c3038; --text: #e8e9ec; --muted: #8b909b;
+    --accent: #7c8cff; --ok: #3fb97f; --warn: #e7a33e; --bad: #ef5a5a;
+    font-family: "Sarabun", "Noto Sans Thai", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0d0f14; font-weight: 600; }
+  button.danger { color: var(--bad); }
+  button.icon { padding: 2px 8px; color: var(--muted); }
+  input, textarea, select { background: #12141a; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .grow { flex: 1; min-width: 0; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  header .title { font-weight: 700; font-size: 17px; }
+  .bot { font-size: 13px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); }
+  .bot.online { color: var(--ok); } .bot.error { color: var(--bad); } .bot.off, .bot.connecting { color: var(--warn); }
+
+  .idle { max-width: 560px; margin: 12vh auto; text-align: center; }
+  .idle ol { text-align: left; color: var(--muted); }
+
+  main { display: grid; grid-template-columns: 250px 1fr 380px; gap: 16px; padding: 16px 20px; height: calc(100vh - 57px); }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; height: auto; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow: auto; }
+
+  .seg { display: flex; gap: 8px; padding: 8px; border-radius: 8px; cursor: pointer; align-items: baseline; }
+  .seg:hover { background: #262a33; }
+  .seg.cur { background: #2b3150; }
+  .seg.done .t { color: var(--muted); }
+  .seg .n { color: var(--muted); width: 18px; }
+  .seg .m { color: var(--muted); font-size: 13px; margin-left: auto; white-space: nowrap; }
+  .seg .m.over { color: var(--bad); }
+  .projected { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+  .projected b.late { color: var(--bad); }
+
+  .timer { font-variant-numeric: tabular-nums; font-size: 64px; font-weight: 700; line-height: 1; }
+  .timer.warn { color: var(--warn); } .timer.over { color: var(--bad); }
+  .bar { height: 6px; background: #12141a; border-radius: 99px; overflow: hidden; margin: 10px 0 4px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .bar.over i { background: var(--bad); }
+  .goal { margin: 12px 0 16px; line-height: 1.6; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+
+  .check { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; }
+  .check input { margin-top: 4px; accent-color: var(--ok); width: 16px; height: 16px; }
+  .check.done span { color: var(--muted); text-decoration: line-through; }
+  .check button { margin-left: auto; visibility: hidden; }
+  .check:hover button { visibility: visible; }
+  textarea.notes { width: 100%; min-height: 160px; resize: vertical; line-height: 1.6; }
+  .chatnote { font-size: 14px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .block { margin-top: 18px; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+  .tabs button { flex: 1; }
+  .tabs button.on { background: #2b3150; border-color: var(--accent); }
+  .member { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .member .name { font-weight: 600; }
+  .member .part { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .task { display: flex; gap: 6px; font-size: 14px; padding-left: 10px; }
+  .task button { margin-left: auto; }
+  .item { display: flex; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .item input[type=number] { width: 64px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--bad); color: #fff; padding: 10px 16px; border-radius: 8px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <span class="title" id="title">แผงควบคุมประชุม</span>
+  <span class="muted" style="font-size:13px">เห็นเฉพาะเครื่องนี้</span>
+  <span class="grow"></span>
+  <span class="bot" id="bot"></span>
+  <button onclick="act('openFolder')">📁 เปิดโฟลเดอร์</button>
+</header>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+let S = { meeting: null, bot: {} };
+let offset = 0;           // เวลาเครื่อง - เวลาเซิร์ฟเวอร์
+let tab = 'members';
+let renderedNotesFor = null;
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const now = () => Date.now() - offset;
+const elapsed = (seg) => seg.accMs + (seg.runStartedAt ? now() - seg.runStartedAt : 0);
+const mmss = (ms) => { const neg = ms < 0; ms = Math.abs(ms); const s = Math.floor(ms / 1000); return `${neg ? '+' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const clock = (ms) => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+
+async function act(type, data = {}) {
+  try {
+    const r = await fetch('/api/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type, ...data }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    return j;
+  } catch (e) { toast(e.message); }
+}
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = 'none'), 4000); }
+
+function connect() {
+  const es = new EventSource('/api/events');
+  es.onmessage = (e) => { S = JSON.parse(e.data); offset = Date.now() - S.now; render(); };
+  es.onerror = () => { $('#bot').textContent = 'ขาดการเชื่อมต่อกับโปรแกรม…'; $('#bot').className = 'bot error'; };
+}
+
+function renderBot() {
+  const b = S.bot || {};
+  const label = { online: '🟢 บอทออนไลน์', connecting: '🟡 กำลังเชื่อมบอท', error: '🔴 บอทมีปัญหา', off: '⚪ ไม่ได้เชื่อม Discord' }[b.state] || '';
+  $('#bot').textContent = label + (b.detail ? ` — ${b.detail}` : '');
+  $('#bot').className = `bot ${b.state}`;
+}
+
+function render() {
+  renderBot();
+  const m = S.meeting;
+  if (!m) {
+    renderedNotesFor = null;
+    $('#title').textContent = 'แผงควบคุมประชุม';
+    $('#app').innerHTML = `
+      <div class="idle">
+        <h1>ยังไม่ได้เริ่มประชุม</h1>
+        <p class="muted">กดเริ่มแล้วระบบจะโหลด agenda จากไฟล์ <code>agenda.json</code> และบอทจะประกาศช่วงแรกใน Discord</p>
+        <p><button class="primary" style="font-size:18px;padding:10px 28px" onclick="act('start')">▶ เริ่มประชุม</button></p>
+        <p><button onclick="act('openAgenda')">แก้ agenda (เปิดโฟลเดอร์โปรแกรม)</button></p>
+      </div>`;
+    return;
+  }
+  $('#title').textContent = m.title;
+  if (!$('main')) {
+    $('#app').innerHTML = `<main><section id="left"></section><section id="center"></section><section id="right"></section></main>`;
+  }
+  renderLeft(m); renderCenter(m); renderRight(m); tick();
+}
+
+function renderLeft(m) {
+  $('#left').innerHTML = `<h2>Agenda</h2>` + m.segments.map((s, i) => `
+    <div class="seg ${i === m.index ? 'cur' : ''} ${s.endedAt && i !== m.index ? 'done' : ''}" onclick="act('goto',{index:${i}})">
+      <span class="n">${i + 1}</span><span class="t">${esc(s.title)}</span>
+      <span class="m" data-seg="${i}">${s.minutes}′</span>
+    </div>`).join('') + `<div class="projected" id="projected"></div>`;
+}
+
+function renderCenter(m) {
+  const s = m.segments[m.index];
+  const keepNotes = renderedNotesFor === m.index && document.activeElement?.id === 'notes';
+  const notesVal = keepNotes ? $('#notes').value : s.notes;
+  const notesSel = keepNotes ? [$('#notes').selectionStart, $('#notes').selectionEnd] : null;
+  $('#center').innerHTML = `
+    <div class="row"><h2 class="grow" style="margin:0">ช่วงที่ ${m.index + 1}/${m.segments.length}</h2><span class="muted">${m.paused ? '⏸ หยุดชั่วคราว' : ''}</span></div>
+    <div style="font-size:26px;font-weight:700;margin:6px 0 10px">${esc(s.title)}</div>
+    <div class="timer" id="timer"></div>
+    <div class="bar" id="bar"><i></i></div>
+    <div class="muted" id="timerSub" style="font-size:13px"></div>
+    <div class="goal">${esc(s.goal)}</div>
+    <div class="controls">
+      <button onclick="act('prev')" ${m.index === 0 ? 'disabled' : ''}>◀ ก่อนหน้า</button>
+      ${m.paused ? `<button onclick="act('resume')">▶ ต่อ</button>` : `<button onclick="act('pause')">⏸ หยุด</button>`}
+      ${m.index < m.segments.length - 1 ? `<button class="primary" onclick="act('next')">ถัดไป ▶</button>` : ''}
+      <span class="grow"></span>
+      <button onclick="saveSummary()">💾 บันทึกสรุปตอนนี้</button>
+      <button class="danger" onclick="endMeeting()">จบประชุม</button>
+    </div>
+    <h2>เช็กลิสต์</h2>
+    ${s.checklist.map((c) => `
+      <label class="check ${c.done ? 'done' : ''}">
+        <input type="checkbox" ${c.done ? 'checked' : ''} onchange="act('toggleCheck',{seg:${m.index},id:'${c.id}'})">
+        <span>${esc(c.text)}</span>
+        <button class="icon" onclick="event.preventDefault();act('removeCheck',{seg:${m.index},id:'${c.id}'})">✕</button>
+      </label>`).join('')}
+    <form class="row" style="margin-top:6px" onsubmit="event.preventDefault();act('addCheck',{seg:${m.index},text:this.t.value});this.reset()">
+      <input name="t" class="grow" placeholder="+ เพิ่มข้อเช็ก">
+    </form>
+    <div class="block">
+      <h2>กระดานจด <span class="muted" id="saved" style="text-transform:none;letter-spacing:0"></span></h2>
+      <textarea id="notes" class="notes" placeholder="จดอะไรก็ได้ของช่วงนี้… (บันทึกอัตโนมัติ)"></textarea>
+    </div>
+    ${s.chatNotes.length ? `<div class="block"><h2>โน้ตจาก Discord</h2>${s.chatNotes.map((n) => `<div class="chatnote"><b>${esc(n.author)}</b>: ${esc(n.text)}</div>`).join('')}</div>` : ''}
+  `;
+  const ta = $('#notes');
+  ta.value = notesVal;
+  if (keepNotes) { ta.focus(); ta.setSelectionRange(...notesSel); }
+  renderedNotesFor = m.index;
+  ta.oninput = () => {
+    $('#saved').textContent = '· กำลังบันทึก…';
+    clearTimeout(ta._h);
+    const seg = m.index;
+    ta._h = setTimeout(async () => { await act('setNotes', { seg, text: ta.value }); const el = $('#saved'); if (el) el.textContent = '· บันทึกแล้ว'; }, 600);
+  };
+}
+
+function renderRight(m) {
+  const members = Object.entries(m.members);
+  const tabs = [['members', `สมาชิก (${members.length})`], ['speakers', `คนพูด (${m.speakers.length})`], ['decisions', `มติ (${m.decisions.length})`], ['files', `ไฟล์ (${m.attachments.length})`]];
+  let body = '';
+  if (tab === 'members') {
+    body = members.map(([id, mem]) => {
+      const part = (p, label) => {
+        const ts = mem.tasks.filter((t) => t.part === p);
+        return `<div class="part">${label}</div>` + (ts.length ? ts.map((t) => `<div class="task"><span>• ${esc(t.text)}${t.due ? ` <span class="muted">(${esc(t.due)})</span>` : ''}</span><button class="icon" onclick="act('removeTask',{userId:'${id}',taskId:'${t.id}'})">✕</button></div>`).join('') : `<div class="task muted">—</div>`);
+      };
+      return `<div class="member">
+        <div class="row"><label class="row grow"><input type="checkbox" ${mem.verified ? 'checked' : ''} onchange="act('setVerified',{userId:'${id}',verified:this.checked})" title="ตรวจชื่อ+เลขทะเบียนแล้ว">
+          <span class="name">${esc(mem.name || mem.discordName || 'ไม่ระบุ')}</span></label>
+          <button class="icon" onclick="if(confirm('ลบสมาชิกนี้?'))act('removeMember',{userId:'${id}'})">✕</button></div>
+        <div class="muted" style="font-size:13px">เลขทะเบียน: ${esc(mem.studentId) || '<b style="color:var(--warn)">ยังไม่ใส่</b>'}${mem.discordName && mem.name ? ` · @${esc(mem.discordName)}` : ''}</div>
+        ${part('mid', 'กลางภาค')}${part('final', 'ปลายภาค')}
+        <form class="row" style="margin-top:6px" onsubmit="event.preventDefault();act('addTaskManual',{userId:'${id}',part:this.p.value,text:this.t.value,due:''});this.reset()">
+          <select name="p"><option value="mid">กลาง</option><option value="final">ปลาย</option></select>
+          <input name="t" class="grow" placeholder="+ เพิ่มงานให้คนนี้" required>
+        </form>
+      </div>`;
+    }).join('') || `<p class="muted">ยังไม่มีใครลง — ให้เพื่อนพิมพ์ <code>/member</code> และ <code>/task</code> ใน Discord</p>`;
+    body += `<form class="row block" onsubmit="event.preventDefault();act('addMemberManual',{name:this.n.value,studentId:this.s.value});this.reset()">
+      <input name="n" class="grow" placeholder="เพิ่มสมาชิกเอง: ชื่อ" required><input name="s" style="width:110px" placeholder="เลขทะเบียน"><button>+</button></form>`;
+  } else if (tab === 'speakers') {
+    const total = m.speakers.reduce((a, s) => a + s.minutes, 0);
+    body = m.speakers.map((s, i) => `<div class="item">
+        <span class="muted">${i + 1}.</span><span class="grow">${esc(s.name)}</span>
+        <input type="number" min="0" step="0.5" value="${s.minutes}" onchange="act('setSpeakerMinutes',{id:'${s.id}',minutes:this.value})"> นาที
+        <button class="icon" onclick="act('moveSpeaker',{id:'${s.id}',dir:-1})">↑</button>
+        <button class="icon" onclick="act('moveSpeaker',{id:'${s.id}',dir:1})">↓</button>
+        <button class="icon" onclick="act('removeSpeaker',{id:'${s.id}'})">✕</button></div>`).join('') || `<p class="muted">ยังไม่มี</p>`;
+    body += `<p>รวม <b style="color:${total > 20 ? 'var(--bad)' : 'var(--ok)'}">${total}</b> / 20 นาที</p>
+      <form class="row" onsubmit="event.preventDefault();act('addSpeaker',{name:this.n.value,minutes:3});this.reset()"><input name="n" class="grow" placeholder="ชื่อจริงคนพูด" required><button>+</button></form>
+      <form class="row block" onsubmit="event.preventDefault();act('balanceSpeakers',{total:this.t.value})"><span>เกลี่ยเวลาเท่ากันจากทั้งหมด</span><input name="t" type="number" value="20" style="width:64px"> นาที <button>เกลี่ย</button></form>`;
+  } else if (tab === 'decisions') {
+    body = m.decisions.map((d) => `<div class="item"><span class="grow">${esc(d.text)}<br><span class="muted" style="font-size:12px">${esc(d.segment)} · ${clock(d.at)}</span></span><button class="icon" onclick="act('removeDecision',{id:'${d.id}'})">✕</button></div>`).join('') || `<p class="muted">ยังไม่มีมติ</p>`;
+    body += `<form class="row block" onsubmit="event.preventDefault();act('addDecision',{text:this.t.value});this.reset()"><input name="t" class="grow" placeholder="เช่น ใส่ Use Case Diagram ในสไลด์หลัก" required><button>+</button></form>`;
+  } else {
+    body = m.attachments.map((a) => `<div class="item"><span class="grow">${esc(a.original)}<br><span class="muted" style="font-size:12px">${esc(a.author)} · ${clock(a.at)}</span></span></div>`).join('') || `<p class="muted">ไฟล์/ภาพที่ส่งในช่องประชุมจะถูกเก็บลงเครื่องอัตโนมัติ</p>`;
+    body += `<p><button onclick="act('openFolder')">📁 เปิดโฟลเดอร์ประชุมนี้</button></p>`;
+  }
+  const active = document.activeElement;
+  const typing = active && $('#right').contains(active) && active.tagName === 'INPUT' && active.type !== 'checkbox' && active.value;
+  if (typing) return; // อย่าล้างช่องที่กำลังพิมพ์อยู่
+  $('#right').innerHTML = `<div class="tabs">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>${body}`;
+}
+
+function tick() {
+  const m = S.meeting;
+  if (!m || !$('#timer')) return;
+  const s = m.segments[m.index];
+  const total = s.minutes * 60000;
+  const left = total - elapsed(s);
+  const t = $('#timer');
+  t.textContent = mmss(left);
+  t.className = 'timer' + (left < 0 ? ' over' : left < 2 * 60000 ? ' warn' : '');
+  const bar = $('#bar');
+  bar.className = 'bar' + (left < 0 ? ' over' : '');
+  bar.firstElementChild.style.width = Math.min(100, (elapsed(s) / total) * 100) + '%';
+  $('#timerSub').textContent = left < 0 ? `เกินเวลา ${mmss(-left).replace('+', '')} นาที` : `ใช้ไป ${mmss(elapsed(s))} จาก ${s.minutes} นาที`;
+
+  // เวลาใช้จริงของแต่ละช่วง + เวลาเลิกที่คาดไว้
+  document.querySelectorAll('.seg .m').forEach((el) => {
+    const seg = m.segments[el.dataset.seg];
+    if (!seg.startedAt) return;
+    const used = Math.round(elapsed(seg) / 60000);
+    el.textContent = `${used}/${seg.minutes}′`;
+    el.classList.toggle('over', elapsed(seg) > seg.minutes * 60000);
+  });
+  const rest = m.segments.slice(m.index + 1).reduce((a, x) => a + x.minutes * 60000, 0);
+  const projected = now() + Math.max(0, left) + rest;
+  const planned = m.startedAt + m.segments.reduce((a, x) => a + x.minutes * 60000, 0);
+  const late = Math.round((projected - planned) / 60000);
+  $('#projected').innerHTML = `เริ่ม ${clock(m.startedAt)} · แผนเลิก ${clock(planned)}<br>คาดว่าเลิก <b class="${late > 0 ? 'late' : ''}">${clock(projected)}</b>${late > 0 ? ` (ช้า ${late} นาที)` : ''}`;
+}
+
+async function saveSummary() { const r = await act('saveSummary'); if (r) toast('บันทึกแล้ว: ' + r.summary); }
+async function endMeeting() {
+  if (!confirm('จบประชุมเลยไหม? ระบบจะบันทึกสรุปและส่งไฟล์สรุปเข้า Discord')) return;
+  const r = await act('end');
+  if (r) alert('จบประชุมแล้ว\nสรุปอยู่ที่: ' + r.summary);
+}
+
+setInterval(tick, 250);
+connect();
+</script>
+</body>
+</html>
