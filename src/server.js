@@ -22,6 +22,25 @@ export function writeSummary(store, m) {
   return file;
 }
 
+// ตรวจและจัดรูป agenda ที่ส่งมาจากหน้าเว็บ ก่อนเขียนทับ agenda.json
+function cleanAgenda(input) {
+  const str = (v) => String(v ?? '').trim();
+  const segments = (Array.isArray(input?.segments) ? input.segments : []).map((s, i) => {
+    const title = str(s.title);
+    const minutes = Number(s.minutes);
+    if (!title) throw new Error(`ช่วงที่ ${i + 1} ยังไม่มีชื่อ`);
+    if (!(minutes > 0)) throw new Error(`ช่วง "${title}" ต้องมีเวลามากกว่า 0 นาที`);
+    return {
+      title,
+      minutes,
+      goal: str(s.goal),
+      checklist: (Array.isArray(s.checklist) ? s.checklist : []).map(str).filter(Boolean),
+    };
+  });
+  if (!segments.length) throw new Error('ต้องมีอย่างน้อย 1 ช่วง');
+  return { title: str(input.title) || 'ประชุม', segments };
+}
+
 export function startServer(store, { root, port, botStatus }) {
   const clients = new Set();
   const payload = () => JSON.stringify({ meeting: store.m, now: Date.now(), bot: botStatus() });
@@ -69,6 +88,12 @@ export function startServer(store, { root, port, botStatus }) {
       store.setMemberInfo(id, a.name, { name: a.name, studentId: a.studentId });
     },
     addTaskManual: (a) => store.addTask(a.userId, null, { part: a.part, text: a.text, due: a.due }),
+    getAgenda: () => ({ agenda: JSON.parse(fs.readFileSync(path.join(root, 'agenda.json'), 'utf8')) }),
+    saveAgenda: (a) => {
+      const agenda = cleanAgenda(a.agenda);
+      fs.writeFileSync(path.join(root, 'agenda.json'), JSON.stringify(agenda, null, 2) + '\n');
+      return { agenda };
+    },
     openFolder: () => openPath(store.dir || store.meetingsDir),
     openAgenda: () => openPath(root),
   };
