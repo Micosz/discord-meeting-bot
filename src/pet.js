@@ -1,4 +1,5 @@
 // น้องชิบะพิกเซล: วาดจากตารางตัวอักษร แล้วสร้างเป็น GIF เคลื่อนไหวสำหรับการ์ดใน Discord
+// มีของประจำแต่ละช่วง (หมวก แว่น ไมค์ ฯลฯ) และอารมณ์ (ปกติ / หลับ / ฉลอง / คิด)
 import gifenc from 'gifenc';
 
 const { GIFEncoder } = gifenc;
@@ -12,10 +13,13 @@ const BASE = {
   d: 0xc9702a, // เงาส้ม
   c: 0xfbe9cf, // ขนครีม
   k: 0x1d1a1a, // ตา จมูก
-  w: 0xffffff, // ประกายตา
+  w: 0xffffff, // ขาว
   p: 0xf58fa6, // ลิ้น
   r: 0xf7a8a8, // แก้มแดง
-  b: 0xd94f5c, // ผ้าพันคอ
+  b: 0xd94f5c, // แดง (ผ้าพันคอ)
+  y: 0xf6c445, // ทอง
+  g: 0xb8bcc8, // เทา
+  v: 0x8b7cf6, // ม่วง
 };
 
 // ---------- ชิบะหน้าตรง (ครึ่งซ้าย 10 ช่อง แล้วสะท้อนเป็นอีกครึ่ง) ----------
@@ -30,7 +34,7 @@ const HALF = [
   'oOOkwOOccc',
   'oOrcOOcccc',
   'oOcccccccc',
-  '.occccccck',
+  '.occcccccck',
   '..oocccccc',
   '..obbbbbbb',
   '.oOOObcccc',
@@ -40,10 +44,10 @@ const HALF = [
   '..oooo.ooo',
 ].map((r) => r.slice(0, 10));
 
-function mirror(rows) {
-  return rows.map((r) => r + [...r].reverse().join(''));
-}
-const BODY = mirror(HALF);
+const PAD = 4; // เว้นด้านบนไว้ใส่หมวก
+const SW = 24; // ความกว้าง sprite
+const SH = 18 + PAD; // ความสูง sprite
+const BODY = HALF.map((r) => r + [...r].reverse().join(''));
 
 // หาง ม้วนอยู่ด้านขวา ขยับซ้าย-ขวา
 const TAIL = [
@@ -51,19 +55,62 @@ const TAIL = [
   ['..oo', '.oOO', 'oOco', 'oOo.', '.o..'],
 ];
 
-function sprite({ blink = false, tongue = false, tail = 0 }) {
-  const rows = BODY.map((r) => [...r]);
+// ของประจำช่วง: รายการ [x, y, สี]
+const span = (x0, x1, y, ch) => Array.from({ length: x1 - x0 + 1 }, (_, i) => [x0 + i, y, ch]);
+const ACCESSORIES = {
+  none: [],
+  party: [...span(9, 10, 4, 'y'), ...span(9, 10, 5, 'v'), ...span(8, 11, 6, 'w'), ...span(7, 12, 7, 'v')],
+  cap: [
+    ...span(5, 14, 2, 'k'), ...span(3, 16, 3, 'k'), ...span(6, 13, 4, 'k'), ...span(6, 13, 5, 'k'),
+    [16, 4, 'y'], [16, 5, 'y'], [16, 6, 'y'], [17, 6, 'y'], [16, 7, 'y'],
+  ],
+  headband: [...span(1, 18, 8, 'w'), [9, 8, 'b'], [10, 8, 'b'], [19, 8, 'w'], [20, 7, 'w'], [21, 7, 'w'], [20, 9, 'w'], [21, 10, 'w']],
+  glasses: [
+    ...span(2, 5, 9, 'y'), ...span(2, 5, 12, 'y'), [2, 10, 'y'], [2, 11, 'y'], [5, 10, 'y'], [5, 11, 'y'],
+    ...span(14, 17, 9, 'y'), ...span(14, 17, 12, 'y'), [14, 10, 'y'], [14, 11, 'y'], [17, 10, 'y'], [17, 11, 'y'],
+    ...span(6, 13, 10, 'y'),
+  ],
+  mic: [
+    ...span(15, 19, 11, 'k'), [15, 12, 'k'], [16, 12, 'w'], [17, 12, 'g'], [18, 12, 'g'], [19, 12, 'k'],
+    [15, 13, 'k'], ...span(16, 18, 13, 'g'), [19, 13, 'k'], ...span(15, 19, 14, 'k'),
+    [17, 15, 'k'], [17, 16, 'k'], [17, 17, 'k'], [17, 18, 'k'], [16, 17, 'O'], [18, 17, 'O'],
+  ],
+  question: ['.ww.', 'w..w', '..w.', '.w..', '....', '.w..'].flatMap((r, y) => [...r].map((ch, x) => [19 + x, y, ch]).filter((p) => p[2] !== '.')),
+};
+
+// เลือกของให้เข้ากับชื่อช่วง (ถ้าไม่เข้าเงื่อนไขไหน วนตามลำดับช่วง)
+export function accessoryFor(title = '', index = 0) {
+  const rules = [
+    [/เปิดประชุม|เริ่ม|intro/i, 'party'], // ต้องมาก่อน "ปิดประชุม" เพราะ "เปิดประชุม" มีคำนั้นอยู่ข้างใน
+    [/ถามตอบ|q&a|คำถาม/i, 'question'],
+    [/สรุป|ปิดประชุม|จบ/i, 'cap'],
+    [/สไลด์|slide|เช็ค|ตรวจ/i, 'glasses'],
+    [/พูด|ซ้อม|นำเสนอ|present/i, 'mic'],
+    [/สมาชิก|บทบาท|งาน|ไฟล์|ส่ง/i, 'headband'],
+  ];
+  for (const [re, acc] of rules) if (re.test(title)) return acc;
+  return ['party', 'headband', 'glasses', 'mic', 'question'][index % 5];
+}
+
+function sprite({ blink = false, tongue = false, tail = 0, accessory = 'none' }) {
+  const grid = [
+    ...Array.from({ length: PAD }, () => Array(SW).fill('.')),
+    ...BODY.map((r) => [...r, '.', '.', '.', '.']),
+  ];
+  const put = (x, y, ch) => y >= 0 && y < SH && x >= 0 && x < SW && (grid[y][x] = ch);
   if (blink) {
-    for (const y of [6, 7]) for (const x of [3, 4, 15, 16]) rows[y][x] = 'O';
-    for (const x of [3, 4, 15, 16]) rows[7][x] = 'k';
+    for (const x of [3, 4, 15, 16]) {
+      put(x, PAD + 6, 'O');
+      put(x, PAD + 7, 'k');
+    }
   }
   if (tongue) {
-    rows[11][9] = 'p';
-    rows[11][10] = 'p';
+    put(9, PAD + 11, 'p');
+    put(10, PAD + 11, 'p');
   }
-  const grid = rows.map((r) => [...r, '.', '.', '.', '.']);
-  TAIL[tail].forEach((r, y) => [...r].forEach((ch, x) => ch !== '.' && (grid[12 + y][20 + x - 1] = ch)));
-  return grid; // 24 x 18
+  TAIL[tail].forEach((r, y) => [...r].forEach((ch, x) => ch !== '.' && put(19 + x, PAD + 12 + y, ch)));
+  for (const [x, y, ch] of ACCESSORIES[accessory] || []) put(x, y, ch);
+  return grid;
 }
 
 // ---------- ตัวช่วยวาด ----------
@@ -94,6 +141,9 @@ class Canvas {
   rect(x, y, w, h, color) {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, color);
   }
+  pattern(rows, x, y, color) {
+    rows.forEach((r, j) => [...r].forEach((ch, i) => ch !== '.' && this.set(x + i, y + j, color)));
+  }
   draw(grid, ox, oy) {
     grid.forEach((row, y) => row.forEach((ch, x) => BASE[ch] != null && this.set(ox + x, oy + y, hex(BASE[ch]))));
   }
@@ -105,92 +155,109 @@ class Canvas {
   }
 }
 
-function encode(frames, w, h, scale, delay, palette) {
+// สร้างทุกเฟรมด้วยจานสีที่ต่อกันไปเรื่อยๆ แล้วเข้ารหัสเป็น GIF วนไม่สิ้นสุด
+function animate({ W, H, N, scale, delay, bg, paint }) {
+  const frames = [];
+  let palette = [bg];
+  for (let f = 0; f < N; f++) {
+    const cv = new Canvas(W, H, [...palette]);
+    cv.fill(bg);
+    paint(cv, f);
+    palette = cv.palette;
+    frames.push(cv);
+  }
   const gif = GIFEncoder();
   const pal = palette.slice(0, 256);
-  frames.forEach((f, i) => gif.writeFrame(f, w * scale, h * scale, { palette: i === 0 ? pal : undefined, delay }));
+  frames.forEach((cv, i) => gif.writeFrame(cv.scaled(scale), W * scale, H * scale, { palette: i === 0 ? pal : undefined, delay }));
   gif.finish();
   return Buffer.from(gif.bytes());
 }
 
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const CONFETTI = [0xf6c445, 0xf58fa6, 0x7cc4f5, 0x8be08b, 0xffffff].map(hex);
+const Z = ['xxxx', '..x.', '.x..', 'xxxx'];
+const SPARK = ['.x.', 'xxx', '.x.'];
 
-// ---------- ฉาก: ชิบะกระโดดข้ามแบนเนอร์ (การ์ดประกาศช่วง) ----------
-function bannerFrames(accent, { confetti = false } = {}) {
+function heart(cv, x, y, col) {
+  cv.pattern(['x.x.', 'xxxx', '.xx.'], x, y, col);
+}
+
+// ---------- ฉาก: ชิบะวิ่งข้ามแบนเนอร์ (การ์ดประกาศช่วง / จบประชุม) ----------
+function bannerFrames(accent, accessory, confetti) {
   const W = 120;
-  const H = 34;
+  const H = 36;
   const acc = hex(accent);
   const sky = mix(hex(0x14161f), acc, 0.18);
   const sky2 = mix(hex(0x14161f), acc, 0.3);
   const ground = mix(acc, hex(0x000000), 0.35);
-  const groundTop = acc;
   const star = mix(acc, hex(0xffffff), 0.7);
-  const N = 40;
-  const frames = [];
-  let palette;
   const stars = Array.from({ length: 14 }, (_, i) => [(i * 37 + 11) % W, 2 + ((i * 13) % 16), i % 3]);
-  const conf = Array.from({ length: 22 }, (_, i) => [(i * 29 + 7) % W, (i * 17) % H, [0xf6c445, 0xf58fa6, 0x7cc4f5, 0x8be08b, 0xffffff][i % 5]]);
-
-  for (let f = 0; f < N; f++) {
-    const cv = new Canvas(W, H, palette ? [...palette] : [sky]);
-    cv.fill(sky);
-    // แถบไล่สีท้องฟ้า
-    cv.rect(0, 0, W, 6, sky2);
-    // ดาวกะพริบ
-    for (const [x, y, ph] of stars) if ((f + ph * 5) % 12 < 8) cv.set(x, y, star);
-    // พื้น เลื่อนเป็นลาย
-    cv.rect(0, H - 5, W, 5, ground);
-    cv.rect(0, H - 5, W, 1, groundTop);
-    for (let x = 0; x < W; x += 8) cv.set((x - f * 2 + W * 4) % W, H - 3, groundTop);
-    // ชิบะวิ่งจากซ้ายไปขวา กระโดดเป็นจังหวะ
-    const t = f / N;
-    const x = -24 + t * (W + 24);
-    const hop = Math.abs(Math.sin(t * Math.PI * 6)) * 5;
-    const grid = sprite({ tail: f % 2, tongue: f % 8 < 4, blink: f % 20 === 10 });
-    cv.draw(grid, x, H - 5 - 18 - hop);
-    // หัวใจลอยตามหลัง
-    for (let k = 1; k <= 3; k++) {
-      const hx = x - k * 9;
-      const hy = H - 26 - ((f + k * 3) % 8);
-      if (hx > 0) heart(cv, hx, hy, hex(0xf58fa6));
-    }
-    if (confetti) for (const [cx, cy, col] of conf) cv.rect(cx, (cy + f) % H, 1, 2, hex(col));
-    palette = cv.palette;
-    frames.push(cv);
-  }
-  const scale = 4;
-  return encode(frames.map((c) => c.scaled(scale)), W, H, scale, 70, palette);
+  const conf = Array.from({ length: 26 }, (_, i) => [(i * 29 + 7) % W, (i * 17) % H, CONFETTI[i % 5]]);
+  const N = 40;
+  return animate({
+    W, H, N, scale: 4, delay: 70, bg: sky,
+    paint(cv, f) {
+      cv.rect(0, 0, W, 6, sky2);
+      for (const [x, y, ph] of stars) if ((f + ph * 5) % 12 < 8) cv.set(x, y, star);
+      cv.rect(0, H - 5, W, 5, ground);
+      cv.rect(0, H - 5, W, 1, acc);
+      for (let x = 0; x < W; x += 8) cv.set((x - f * 2 + W * 4) % W, H - 3, acc);
+      const t = f / N;
+      const x = -SW + t * (W + SW);
+      const hop = Math.abs(Math.sin(t * Math.PI * 6)) * 5;
+      cv.draw(sprite({ tail: f % 2, tongue: f % 8 < 4, blink: f % 20 === 10, accessory }), x, H - 5 - SH - hop);
+      for (let k = 1; k <= 3; k++) {
+        const hx = x - k * 9;
+        if (hx > 0) heart(cv, hx, H - 24 - ((f + k * 3) % 8), hex(0xf58fa6));
+      }
+      if (confetti) for (const [cx, cy, col] of conf) cv.rect(cx, (cy + f) % H, 1, 2, col);
+    },
+  });
 }
 
-function heart(cv, x, y, col) {
-  for (const [dx, dy] of [[0, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [1, 3]]) cv.set(x + dx, y + dy, col);
-}
-
-// ---------- ฉาก: ชิบะนั่งส่ายหาง (รูปเล็กข้างบอร์ด) ----------
-function idleFrames(accent) {
-  const W = 30;
-  const H = 26;
-  const bg = mix(hex(0x1e1f26), hex(accent), 0.22);
+// ---------- ฉาก: รูปเล็กข้างการ์ด ตามอารมณ์ ----------
+function portraitFrames(accent, accessory, mood) {
+  const W = 32;
+  const H = 30;
+  const base = mood === 'sleep' ? mix(hex(0x14161f), hex(accent), 0.12) : mix(hex(0x1e1f26), hex(accent), 0.24);
+  const cream = hex(0xfbe9cf);
   const N = 16;
-  const frames = [];
-  let palette;
-  for (let f = 0; f < N; f++) {
-    const cv = new Canvas(W, H, palette ? [...palette] : [bg]);
-    cv.fill(bg);
-    const bob = [0, 0, 1, 1, 1, 0, 0, 0][f % 8];
-    cv.draw(sprite({ tail: f % 2, tongue: f >= 8, blink: f === 5 }), 3, 4 + bob);
-    // ZZ / โน้ตเพลงเล็กๆ ลอย
-    if (f % 8 < 6) cv.set(26, 6 - (f % 8) / 2, hex(0xfbe9cf));
-    palette = cv.palette;
-    frames.push(cv);
-  }
-  const scale = 4;
-  return encode(frames.map((c) => c.scaled(scale)), W, H, scale, 110, palette);
+  return animate({
+    W, H, N, scale: 4, delay: mood === 'sleep' ? 180 : 110, bg: base,
+    paint(cv, f) {
+      const ox = 3;
+      if (mood === 'sleep') {
+        const breathe = f % 8 < 4 ? 0 : 1;
+        cv.draw(sprite({ blink: true, tail: 0, accessory }), ox, H - SH - 1 + breathe);
+        const zy = 10 - (f % 8);
+        cv.pattern(Z, 25, zy, cream);
+        if (f % 8 > 3) cv.pattern(Z, 21, zy + 6, mix(cream, base, 0.5));
+        return;
+      }
+      if (mood === 'party') {
+        const hop = [0, 2, 4, 5, 4, 2, 0, 0][f % 8];
+        for (let i = 0; i < 6; i++) {
+          const sx = (i * 11 + f * 3) % W;
+          const sy = (i * 7 + f * 2) % (H - 6);
+          cv.pattern(SPARK, sx, sy, CONFETTI[(i + f) % 5]);
+        }
+        cv.draw(sprite({ tail: f % 2, tongue: true, accessory }), ox, H - SH - 1 - hop);
+        return;
+      }
+      const bob = [0, 0, 1, 1, 1, 0, 0, 0][f % 8];
+      const acc = mood === 'think' ? 'question' : accessory;
+      cv.draw(sprite({ tail: f % 2, tongue: f >= 8, blink: f === 5, accessory: acc }), ox, H - SH - 1 + bob);
+    },
+  });
 }
 
 const cache = new Map();
 const memo = (key, fn) => (cache.has(key) ? cache.get(key) : (cache.set(key, fn()), cache.get(key)));
 
-export const bannerGif = (accent) => memo(`banner-${accent}`, () => bannerFrames(accent));
-export const partyGif = (accent) => memo(`party-${accent}`, () => bannerFrames(accent, { confetti: true }));
-export const idleGif = (accent) => memo(`idle-${accent}`, () => idleFrames(accent));
+/** แบนเนอร์ชิบะวิ่ง: confetti = ฉากฉลอง */
+export const bannerGif = (accent, accessory = 'none', confetti = false) =>
+  memo(`banner-${accent}-${accessory}-${confetti}`, () => bannerFrames(accent, accessory, confetti));
+
+/** รูปเล็ก: mood = idle | sleep | party | think */
+export const portraitGif = (accent, accessory = 'none', mood = 'idle') =>
+  memo(`portrait-${accent}-${accessory}-${mood}`, () => portraitFrames(accent, accessory, mood));

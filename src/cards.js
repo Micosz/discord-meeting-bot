@@ -11,7 +11,7 @@ import {
   TextDisplayBuilder,
   ThumbnailBuilder,
 } from 'discord.js';
-import { bannerGif, idleGif, partyGif } from './pet.js';
+import { accessoryFor, bannerGif, portraitGif } from './pet.js';
 
 export const BRAND = '縁 En';
 export const V2 = MessageFlags.IsComponentsV2;
@@ -64,7 +64,8 @@ export function segmentCard(m) {
   }
   line(c);
   text(c, `\`${progress(m)}\`\n${next ? `-# ถัดไป → ${next.title}` : '-# ช่วงสุดท้ายแล้ว 🎉'}`);
-  return { components: [c], flags: V2, files: [gifFile(bannerGif(color), 'shiba.gif')] };
+  const gif = bannerGif(color, accessoryFor(s.title, m.index));
+  return { components: [c], flags: V2, files: [gifFile(gif, 'shiba.gif')] };
 }
 
 // ---------- บอร์ดปักหมุด ----------
@@ -113,7 +114,11 @@ export function boardCard(m) {
 
   gap(c);
   text(c, `-# /member  ·  /task  ·  /speaker  ·  /note  ·  /board   —   อัปเดต ${hhmm(Date.now())}`);
-  return { components: [c], flags: V2, files: [gifFile(idleGif(color), 'shiba-idle.gif')] };
+  // อารมณ์ของน้อง: พักอยู่ = หลับ, เช็กลิสต์ช่วงนี้ครบ = ฉลอง, นอกนั้นใส่ของประจำช่วง
+  const allDone = cur.checklist.length > 0 && cur.checklist.every((x) => x.done);
+  const mood = m.paused ? 'sleep' : allDone ? 'party' : 'idle';
+  const gif = portraitGif(color, accessoryFor(cur.title, m.index), mood);
+  return { components: [c], flags: V2, files: [gifFile(gif, 'shiba-idle.gif')] };
 }
 
 // ---------- จบประชุม ----------
@@ -152,5 +157,5 @@ export function endCard(m, fileName) {
   line(c);
   text(c, '-# สรุปฉบับเต็มอยู่ในไฟล์ด้านล่าง');
   c.addFileComponents(new FileBuilder().setURL(`attachment://${fileName}`));
-  return { components: [c], flags: V2, files: [gifFile(partyGif(GOLD), 'shiba-party.gif')] };
+  return { components: [c], flags: V2, files: [gifFile(bannerGif(GOLD, 'cap', true), 'shiba-party.gif')] };
 }
