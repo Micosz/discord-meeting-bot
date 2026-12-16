@@ -82,6 +82,10 @@
   .task button { margin-left: auto; }
   .item { display: flex; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .item input[type=number] { width: 64px; }
+  .tabs { position: sticky; top: -14px; background: var(--panel); padding-top: 2px; z-index: 1; }
+  .tabs button { padding: 6px 4px; font-size: 13px; }
+  .msg { padding: 6px 0; border-bottom: 1px solid var(--line); line-height: 1.5; word-break: break-word; }
+  .chatseg { margin: 12px 0 4px; font-size: 12px; color: var(--accent); font-weight: 600; }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--bad); color: #fff; padding: 10px 16px; border-radius: 8px; display: none; }
 </style>
 </head>
@@ -99,7 +103,7 @@
 <script>
 let S = { meeting: null, bot: {} };
 let offset = 0;           // เวลาเครื่อง - เวลาเซิร์ฟเวอร์
-let tab = 'members';
+let tab = 'chat';
 let renderedNotesFor = null;
 
 const $ = (s) => document.querySelector(s);
@@ -208,9 +212,18 @@ function renderCenter(m) {
 
 function renderRight(m) {
   const members = Object.entries(m.members);
-  const tabs = [['members', `สมาชิก (${members.length})`], ['speakers', `คนพูด (${m.speakers.length})`], ['decisions', `มติ (${m.decisions.length})`], ['files', `ไฟล์ (${m.attachments.length})`]];
+  const chat = m.chat || [];
+  const tabs = [['chat', `แชท (${chat.length})`], ['members', `สมาชิก (${members.length})`], ['speakers', `คนพูด (${m.speakers.length})`], ['decisions', `มติ (${m.decisions.length})`], ['files', `ไฟล์ (${m.attachments.length})`]];
   let body = '';
-  if (tab === 'members') {
+  if (tab === 'chat') {
+    let last = -1;
+    body = chat.map((c) => {
+      const head = c.segment !== last ? `<div class="chatseg">${c.segment + 1}. ${esc(m.segments[c.segment]?.title)}</div>` : '';
+      last = c.segment;
+      const files = c.files?.length ? `<div class="muted" style="font-size:13px">📎 ${esc(c.files.join(', '))}</div>` : '';
+      return `${head}<div class="msg"><span class="muted" style="font-size:12px">${clock(c.at)}</span> <b>${esc(c.author)}</b><div>${esc(c.text).replace(/\n/g, '<br>')}</div>${files}</div>`;
+    }).join('') || `<p class="muted">ข้อความที่เพื่อนพิมพ์ในห้องประชุมจะขึ้นที่นี่</p>`;
+  } else if (tab === 'members') {
     body = members.map(([id, mem]) => {
       const part = (p, label) => {
         const ts = mem.tasks.filter((t) => t.part === p);
@@ -251,7 +264,10 @@ function renderRight(m) {
   const active = document.activeElement;
   const typing = active && $('#right').contains(active) && active.tagName === 'INPUT' && active.type !== 'checkbox' && active.value;
   if (typing) return; // อย่าล้างช่องที่กำลังพิมพ์อยู่
-  $('#right').innerHTML = `<div class="tabs">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>${body}`;
+  const right = $('#right');
+  const atBottom = right.scrollHeight - right.scrollTop - right.clientHeight < 40;
+  right.innerHTML = `<div class="tabs">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>${body}`;
+  if (tab === 'chat' && atBottom) right.scrollTop = right.scrollHeight; // เลื่อนตามข้อความใหม่ ถ้าไม่ได้เลื่อนขึ้นไปอ่านของเก่าอยู่
 }
 
 function tick() {

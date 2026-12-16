@@ -60,6 +60,20 @@ export function buildSummary(m) {
     L.push('');
   });
 
+  L.push('## แชทระหว่างประชุม', '');
+  const chat = m.chat || [];
+  if (!chat.length) L.push('_ไม่มี_');
+  let lastSeg = -1;
+  for (const c of chat) {
+    if (c.segment !== lastSeg) {
+      L.push('', `**${c.segment + 1}. ${m.segments[c.segment]?.title ?? ''}**`);
+      lastSeg = c.segment;
+    }
+    const files = c.files?.length ? ` 📎 ${c.files.join(', ')}` : '';
+    L.push(`- \`${fmtTime(c.at)}\` **${c.author}**: ${c.text.replace(/\n/g, ' ')}${files}`);
+  }
+  L.push('');
+
   L.push('## ไฟล์แนบ', '');
   if (!m.attachments.length) L.push('_ไม่มี_');
   for (const a of m.attachments) L.push(`- \`files/${a.savedAs}\` — จาก ${a.author} (${fmtTime(a.at)})`);

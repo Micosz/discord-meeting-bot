@@ -143,10 +143,15 @@ export function startBot(store, { token, channelId }) {
 
   // ---------- เก็บไฟล์แนบลงเครื่อง ----------
   client.on(Events.MessageCreate, async (msg) => {
-    if (msg.author.bot || msg.channelId !== channelId || !store.m || !msg.attachments.size) return;
+    if (msg.author.bot || msg.channelId !== channelId || !store.m) return;
+    const author = msg.member?.displayName || msg.author.username;
+    // เก็บข้อความแชททุกข้อความระหว่างประชุม (cleanContent แปลง <@id> เป็นชื่อให้อ่านง่าย)
+    if (msg.cleanContent.trim() || msg.attachments.size) {
+      store.addChat(author, msg.cleanContent.trim(), [...msg.attachments.values()].map((a) => a.name));
+    }
+    if (!msg.attachments.size) return;
     const dir = store.filesDir;
     fs.mkdirSync(dir, { recursive: true });
-    const author = msg.member?.displayName || msg.author.username;
     let saved = 0;
     for (const att of msg.attachments.values()) {
       try {

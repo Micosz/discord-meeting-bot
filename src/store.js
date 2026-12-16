@@ -197,6 +197,14 @@ export class Store extends EventEmitter {
     this.save();
   }
 
+  // ---------- แชทในห้องประชุม ----------
+  addChat(author, text, files = []) {
+    const m = this.#require();
+    m.chat ??= [];
+    m.chat.push({ author, text, files, at: Date.now(), segment: m.index });
+    this.save();
+  }
+
   // ---------- มติ ----------
   addDecision(text) {
     if (!text?.trim()) return;
